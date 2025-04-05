@@ -40,7 +40,7 @@ ENV SPARK_DIST_CLASSPATH="$HADOOP_HOME/etc/hadoop:$HADOOP_HOME/share/hadoop/comm
 
 # Install additional Python packages for Spark
 RUN pip3 install --no-cache-dir --upgrade pip setuptools wheel && \
-    pip3 install --no-cache-dir pygeohash requests
+    pip3 install --no-cache-dir pygeohash requests opencage
 
 # Copy necessary files
 COPY ./entrypoint.sh /opt/
