@@ -220,3 +220,8 @@ output "storage_account_name" {
   description = "The name of the created Azure Storage Account."
   value       = azurerm_storage_account.bdcc.name
 }
+
+output "aks_name" {
+  description = "The name of the AKS cluster"
+  value       = azurerm_kubernetes_cluster.bdcc.name
+}

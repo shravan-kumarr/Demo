@@ -5,9 +5,14 @@
 Before proceeding, ensure you have the following tools installed:
 
 - Rancher Desktop – Required for running Kubernetes locally (alternative to Docker Desktop). Please keep it running.
-- Python 3 – Needed for running Python-based applications and scripts.
+- Java – Needed for running Java applications and scripts. Recommended Java version - openjdk 11.
+- Python 3 – Needed for running Python-based applications and scripts. Recommended Python version - 3.13.(latest version).
 - Azure CLI (az) – Used to interact with Azure services and manage resources.
 - Terraform – Infrastructure as Code (IaC) tool for provisioning Azure resources.
+- Spark – Unified analytics engine for large-scale data processing; required to run Spark jobs using spark-submit.
+- dos2unix - command-line tool that converts Windows-style endings (CRLF) to Unix (LF).
+
+📘 Follow the full setup instructions for [Windows environment setup](./setup-windows.md)
 
 📌 **Important Guidelines**
 Please read the instructions carefully before proceeding. Follow these guidelines to avoid mistakes:
@@ -178,7 +183,7 @@ After Terraform completes, verify that resources were created:
 
 1. **Go to the [Azure Portal](https://portal.azure.com/)**
 2. Navigate to **Resource Groups** → **Find `<RESOURCE_GROUP_NAME_CREATED_BY_TERRAFORM>`**
-3. Check that the resources (Storage Account, Databricks, etc.) are created.
+3. Check that the resources (Storage Account, ACR, etc.) are created.
 
 Alternatively, check via CLI:
 
@@ -221,17 +226,50 @@ terraform output storage_account_name
 
 ## 8. Setup local project
 
-1. Setup python env by command:
+1. Setup Python virtual environment (name it `venv`):
+> Depending on your OS or Python setup, the command could be `python` or `python3`.
+> You can check which is available by running:
+>
+> ```bash
+> python --version
+> ```
+> or
+>
+> ```bash
+> python3 --version
+> ```
+
+To create the virtual environment, navigate into `git root` directory and run a command:
 
 ```bash
 python3 -m venv venv
 ```
 
-2. activate python env
+or
 
 ```bash
-source venv/bin/activate
+python -m venv venv
 ```
+
+2. activate python env
+
+
+    <details>
+    <summary><code>Linux</code>, <code>MacOS</code> (<i>click to expand</i>)</summary>
+
+    ```bash
+    source venv/bin/activate
+    ```
+
+    </details>
+    <details>
+    <summary><code>Windows - [powershell]</code> (<i>click to expand</i>)</summary>
+
+    ```bash
+    venv\Scripts\Activate.ps1
+    ```
+
+    </details>
 
 3. Setup needed requirements into your env:
 
@@ -239,21 +277,27 @@ source venv/bin/activate
 pip install -r requirements.txt
 ```
 
-4. Add your code in `src/main/`
+4. Add your code in `src/main/python/`
 5. Add and Run UnitTests into folder `src/tests/`
-6. Package your artifacts:
+6. Package your artifacts (new .egg file will be created under `docker/dist/`):
 
 ```bash
 python3 setup.py bdist_egg
 ```
 
-7. ⚠️  To build the Docker image, choose the correct command based on your CPU architecture:
+7. ⚠️  To build the Docker image, choose the correct command based on your CPU architecture (The first time you run this command, it may take up to 60 minutes.):
 
     <details>
     <summary><code>Linux</code>, <code>Windows</code>, <code>&lt;Intel-based macOS&gt;</code> (<i>click to expand</i>)</summary>
 
     ```bash
-    docker build -t <ACR_NAME>/park-python-06:latest -f docker/Dockerfile docker/ --build-context extra-source=./
+    dos2unix.exe .\docker\*.sh
+    ```
+  
+    then
+
+    ```bash
+    docker build -t <ACR_NAME>/spark-python-06:latest -f docker/Dockerfile docker/ --build-context extra-source=./
     ```
 
     </details>
@@ -291,13 +335,13 @@ python3 setup.py bdist_egg
     you can build a separate ARM64 version of the image specifically for local testing using:
 
     ```bash
-    docker build -t <ACR_NAME>/spark-python-06:local .
+    docker build -t <ACR_NAME>/spark-python-06:local -f docker/Dockerfile docker/ --build-context extra-source=./ 
     ```
 
     Then, run the ARM64 version locally:
 
     ```bash
-    docker run --rm -it <ACR_NAME>/spark-python-06:local spark-submit --master "local[*]" --py-files PATH_TO_YUR_EGG_FILE.egg /PATH/TO/YOUR/Python.py
+    docker run --rm -it <ACR_NAME>/spark-python-06:local spark-submit --master "local[*]" --py-files PATH_TO_YOUR_EGG_FILE.egg /PATH/TO/YOUR/Python.py
     ```
 
     </details>
@@ -320,14 +364,24 @@ az acr repository list --name <ACR_NAME> --output table
 
 1. Extract `kubeconfig.yaml` from the directory `/terraform`:
 
+First we need to recieve the current `<AKS_NAME>`,run a command:
+
 ```bash
-terraform output -raw aks_kubeconfig > kubeconfig.yaml
-```  
+terraform output -raw aks_name
+```
+
+Then we need to get `<RESOURCE_GROUP_NAME_CREATED_BY_TERRAFORM>`, run a commands:
+
+```bash
+terraform output resource_group_name
+```
 
 2. Set `kubeconfig.yaml` as Default for kubectl in Current Terminal Session:
 
+Before run change the placeholders:
+
 ```bash
-export KUBECONFIG=$(pwd)/kubeconfig.yaml
+az aks get-credentials --resource-group <RESOURCE_GROUP_NAME_CREATED_BY_TERRAFORM> --name <AKS_NAME>
 ```
 
 3. Verify Kubernetes Cluster Connectivity:
@@ -348,25 +402,55 @@ terraform output aks_api_server_url
 
 - Then procceed with `spark-submit` configuration (before execute this command, update the placeholders):
 
-```bash
-spark-submit \
-    --master k8s://https://<k8s-apiserver-host>:<k8s-apiserver-port> \
-    --deploy-mode cluster \
-    --name sparkbasics \
-    --conf spark.kubernetes.container.image=<ACR_NAME>:spark-python-06:latest \
-    --conf spark.kubernetes.driver.request.cores=500m \
-    --conf spark.kubernetes.driver.request.memory=500m \
-    --conf spark.kubernetes.executor.request.memory=500m \
-    --conf spark.kubernetes.executor.request.cores=500m \
-    --conf spark.kubernetes.namespace=default \
-    --conf spark.kubernetes.authenticate.driver.serviceAccountName=spark \
-    --conf spark.kubernetes.driver.pod.name=spark-driver \
-    --conf spark.kubernetes.executor.instances=1 \
-    --conf spark.pyspark.python=python3 \
-    --conf spark.pyspark.driver.python=python3 \
-    --py-files local:///opt/<YOUR_PYTHON_EGG_FILE_NAME> \
-    local:///opt/src/main/python/<YOUR_PYTHON_PROJECT_FILE_PY>
-```
+
+    <details>
+    <summary><code>Linux</code>, <code>MacOS</code>  (<i>click to expand</i>)</summary>
+
+    ```bash
+    spark-submit \
+        --master k8s://https://<k8s-apiserver-host>:<k8s-apiserver-port> \
+        --deploy-mode cluster \
+        --name sparkbasics \
+        --conf spark.kubernetes.container.image=<ACR_NAME>/spark-python-06:latest \
+        --conf spark.kubernetes.driver.request.cores=500m \
+        --conf spark.kubernetes.driver.request.memory=500m \
+        --conf spark.kubernetes.executor.request.memory=500m \
+        --conf spark.kubernetes.executor.request.cores=500m \
+        --conf spark.kubernetes.namespace=default \
+        --conf spark.kubernetes.authenticate.driver.serviceAccountName=spark \
+        --conf spark.kubernetes.driver.pod.name=spark-driver \
+        --conf spark.kubernetes.executor.instances=1 \
+        --conf spark.pyspark.python=python3 \
+        --conf spark.pyspark.driver.python=python3 \
+        --py-files local:///opt/<YOUR_PYTHON_EGG_FILE_NAME> \
+        local:///opt/src/main/python/<YOUR_PYTHON_PROJECT_FILE_PY>
+    ```
+
+    </details>
+    <details>
+    <summary><code>Windows [powershell]</code>  (<i>click to expand</i>)</summary>
+
+    ```bash
+    spark-submit `
+        --master k8s://https://<k8s-apiserver-host>:<k8s-apiserver-port> `
+        --deploy-mode cluster `
+        --name sparkbasics `
+        --conf spark.kubernetes.container.image=<ACR_NAME>/spark-python-06:latest `
+        --conf spark.kubernetes.driver.request.cores=500m `
+        --conf spark.kubernetes.driver.request.memory=500m `
+        --conf spark.kubernetes.executor.request.memory=500m `
+        --conf spark.kubernetes.executor.request.cores=500m `
+        --conf spark.kubernetes.namespace=default `
+        --conf spark.kubernetes.authenticate.driver.serviceAccountName=spark `
+        --conf spark.kubernetes.driver.pod.name=spark-driver `
+        --conf spark.kubernetes.executor.instances=1 `
+        --conf spark.pyspark.python=python3 `
+        --conf spark.pyspark.driver.python=python3 `
+        --py-files local:///opt/<YOUR_PYTHON_EGG_FILE_NAME> `
+        local:///opt/src/main/python/<YOUR_PYTHON_PROJECT_FILE_PY>
+    ```
+
+    </details>
 
 - once jobs finished, you can verify the output from the spark job:
 
