@@ -12,7 +12,8 @@ Before proceeding, ensure you have the following tools installed:
 - Spark – Unified analytics engine for large-scale data processing; required to run Spark jobs using spark-submit.
 - dos2unix - command-line tool that converts Windows-style endings (CRLF) to Unix (LF).
 
-📘 Follow the full setup instructions for [Windows environment setup](./setup-windows.md)
+📘 Follow the full setup instructions for [Windows environment setup](./setup-windows.md)<br>
+🍎 Follow the full setup instructions for [MacOS environment setup](./setup-macos.md)
 
 📌 **Important Guidelines**
 Please read the instructions carefully before proceeding. Follow these guidelines to avoid mistakes:
