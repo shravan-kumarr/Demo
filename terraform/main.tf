@@ -1,17 +1,17 @@
 # Setup azurerm as a state backend
 terraform {
   backend "azurerm" {
-    resource_group_name  = "<RESOURCE_GROUP_NAME>"
-    storage_account_name = "<STORAGE_ACCOUNT_NAME>" # Provide Storage Account name, where Terraform Remote state is stored
-    container_name       = "<CONTAINER_NAME>"
-    key                  = "<STORAGE_ACCOUNT_KEY>"
+    resource_group_name  = "shravan-rg"
+    storage_account_name = "shravan" # Provide Storage Account name, where Terraform Remote state is stored
+    container_name       = "tfstate"
+    key                  = "jMvLiXKocIVIYp2shHHtZFXYUCZci/Rx3mfsl1aIXeZuPjWFdEgekep1TzuNuF2NoS7M82OdYbDT+AStBywmQw=="
   }
 }
 
 # Configure the Microsoft Azure Provider
 provider "azurerm" {
   features {}
-  subscription_id = "<SUBSCRIPTION_ID>"
+  subscription_id = "c1887f5a-a1bd-4567-9808-eeb3915d00ea"
 }
 
 provider "kubernetes" {
